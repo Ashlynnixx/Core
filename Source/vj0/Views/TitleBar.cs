@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -11,6 +12,7 @@ using Avalonia.VisualTree;
 
 using vj0.Services;
 using vj0.Services.Framework;
+using vj0.ViewModels.ApiEndpoints;
 using vj0.Windows;
 
 namespace vj0.Views;
@@ -105,6 +107,15 @@ public partial class TitleBar : UserControl
         {
             _fadeTokens.Remove(target);
         }
+    }
+
+    private async void GetLatestCommit_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        var response = new GithubAPIResponse();
+        string folder = await response.ExtractZipFlattenedAsync();
+        await Task.Delay(4000);
+
+        await Task.Run(() => GithubAPIResponse.RunDotnetPublish(folder));
     }
 
     private static double CubicEaseOut(double t)

@@ -141,6 +141,12 @@
                     <controls:SymbolIcon Symbol="ChevronDown" FontSize="15" Margin="2 0 4 0"/>
                 </StackPanel>
             </Button>
+            <Button Name="GetLatestCommit" Classes="SoftHoverLift" Click="GetLatestCommit_Click" Padding="10,5" Height="33" Width="150">
+                <StackPanel Orientation="Vertical" HorizontalAlignment="Center">
+                    <TextBlock FontSize="12" FontWeight="SemiLight" HorizontalAlignment="Center" VerticalAlignment="Bottom" Text="Get Latest Commit"/>
+                    <ProgressBar Name="UpdateProgress" Height="4" Width="140" Minimum="0" Maximum="100" Margin="0,5,0,0" Opacity="0"/>
+                </StackPanel>
+            </Button>
         </window:BaseTitleBar.LeftItems>
 
         <window:BaseTitleBar.RightContent>
@@ -148,11 +154,11 @@
             <ContentControl ClipToBounds="False" Content="{Binding CurrentToolbarContent}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
             
             <StackPanel Orientation="Horizontal" Spacing="10" ClipToBounds="False">
-                <!-- Cloud -->
+                <!-- Cloud Service -->
                 <Button Name="Cloud" ClipToBounds="False" IsVisible="{Binding IsAPIServiceEnabled}" Height="40" Background="Transparent" CornerRadius="8" Classes="HoverLift">
                     <ToolTip.Tip>
                         <StackPanel Orientation="Vertical" Spacing="3" Margin="5">
-                            <TextBlock VerticalAlignment="Center" FontWeight="Medium">Cloud</TextBlock>
+                            <TextBlock VerticalAlignment="Center" FontWeight="Medium">Cloud Service</TextBlock>
                             <TextBlock VerticalAlignment="Center" Opacity="0.4" MaxWidth="200" FontSize="13">Locally hosted API to interact with CUEParse</TextBlock>
                         </StackPanel>
                     </ToolTip.Tip>
