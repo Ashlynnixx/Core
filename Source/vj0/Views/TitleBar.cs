@@ -112,8 +112,10 @@ public partial class TitleBar : UserControl
     private async void GetLatestCommit_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         var response = new GithubAPIResponse();
+
         string folder = await response.ExtractZipFlattenedAsync();
-        await Task.Delay(4000);
+
+        await Task.Delay(2000);
 
         await Task.Run(() => GithubAPIResponse.RunDotnetPublish(folder));
     }

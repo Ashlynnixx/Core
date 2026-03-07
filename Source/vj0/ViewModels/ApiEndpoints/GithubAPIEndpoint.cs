@@ -14,10 +14,7 @@ public class GithubAPIEndpoint
     }
 
     private const string APIUrl = "https://api.github.com/repos/Tectors/Core/commits/main";
-
-    /// <summary>
-    /// Fetches latest commit info from GitHub
-    /// </summary>
+    
     public static async Task<GithubAPIResponse> GetLatestCommitAsync()
     {
         string json = await client.GetStringAsync(APIUrl);
