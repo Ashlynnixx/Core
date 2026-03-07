@@ -2,8 +2,10 @@
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
+using Serilog;
 
 namespace vj0.ViewModels.ApiEndpoints;
 
@@ -11,71 +13,83 @@ public class GithubAPIResponse
 {
     public string DownloadUrl => "https://github.com/Tectors/Core/archive/refs/heads/main.zip";
 
+    private static void CopyDirectory(string sourceDir, string destDir)
+    {
+        Directory.CreateDirectory(destDir);
+
+        foreach (var file in Directory.GetFiles(sourceDir))
+        {
+            string targetFile = Path.Combine(destDir, Path.GetFileName(file));
+            File.Copy(file, targetFile, true);
+        }
+
+        foreach (var directory in Directory.GetDirectories(sourceDir))
+        {
+            string targetSubDir = Path.Combine(destDir, Path.GetFileName(directory));
+            CopyDirectory(directory, targetSubDir);
+        }
+    }
+
     /// <summary>
-    /// Downloads the ZIP and extracts it flattened to Downloads/latest_commit
+    /// Downloads the GitHub ZIP and extracts it flattened to Downloads/latest_commit
     /// </summary>
     public async Task<string> ExtractZipFlattenedAsync()
     {
-        string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        string downloads = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "Downloads");
+
         string zipPath = Path.Combine(downloads, "latest_commit.zip");
         string extractPath = Path.Combine(downloads, "latest_commit");
+        string tempExtract = Path.Combine(downloads, "latest_commit_temp");
 
-        // Download
         using var client = new HttpClient();
+
+        Log.Information("Downloading latest commit...");
         var data = await client.GetByteArrayAsync(DownloadUrl);
-        if (data.Length == 0) throw new Exception("Downloaded file is empty");
+
+        if (data.Length == 0)
+            throw new Exception("Downloaded file is empty");
+
         File.WriteAllBytes(zipPath, data);
 
-        // Delete old extraction if exists
         if (Directory.Exists(extractPath))
             Directory.Delete(extractPath, true);
 
-        // Extract ZIP to a temp folder first
-        string tempExtract = Path.Combine(downloads, "latest_commit_temp");
         if (Directory.Exists(tempExtract))
             Directory.Delete(tempExtract, true);
 
+        Directory.CreateDirectory(tempExtract);
+
+        Log.Information("Extracting ZIP...");
         ZipFile.ExtractToDirectory(zipPath, tempExtract);
 
-        // GitHub ZIP always contains Core-main, move contents up
-        string[] rootDirs = Directory.GetDirectories(tempExtract);
-        string coreFolder = rootDirs.Length == 1 ? rootDirs[0] : tempExtract;
+        // GitHub zips contain one root folder (Core-main)
+        string coreFolder = Directory.GetDirectories(tempExtract).First();
 
-        // Move everything to extractPath
-        Directory.CreateDirectory(extractPath);
+        Log.Information("Flattening folder...");
+        CopyDirectory(coreFolder, extractPath);
 
-        foreach (var dir in Directory.GetDirectories(coreFolder))
-        {
-            string targetDir = Path.Combine(extractPath, Path.GetFileName(dir));
-            Directory.Move(dir, targetDir);
-        }
-
-        foreach (var file in Directory.GetFiles(coreFolder))
-        {
-            string targetFile = Path.Combine(extractPath, Path.GetFileName(file));
-            File.Move(file, targetFile);
-        }
-
-        // Clean temp folder
         Directory.Delete(tempExtract, true);
 
-        Console.WriteLine($"Extracted and flattened to: {extractPath}");
+        Log.Information($"Extracted to: {extractPath}");
+
         return extractPath;
     }
 
     /// <summary>
     /// Runs dotnet publish inside the extracted folder
     /// </summary>
-    public static void RunDotnetPublish(string folderPath)
+    public static async Task RunDotnetPublish(string folderPath)
     {
-        string projectFolder = Path.Combine(folderPath, "Source", "vj0");
+        Log.Information("Searching for .csproj...");
 
-        // Make sure the project folder exists
-        if (!Directory.Exists(projectFolder))
-        {
-            Console.WriteLine($"Project folder not found: {projectFolder}");
-            return;
-        }
+        string csproj = Directory
+            .GetFiles(folderPath, "*.csproj", SearchOption.AllDirectories)
+            .FirstOrDefault()
+            ?? throw new Exception("No .csproj file found in repository");
+
+        Log.Information($"Found project: {csproj}");
 
         string publishFolder = Path.Combine(folderPath, "Release");
         Directory.CreateDirectory(publishFolder);
@@ -83,7 +97,9 @@ public class GithubAPIResponse
         var psi = new ProcessStartInfo
         {
             FileName = "dotnet",
-            Arguments = $"publish \"{projectFolder}\" -c Release --no-self-contained -r win-x64 -o \"{publishFolder}\" -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -p:IncludeNativeLibrariesForSelfExtract=true",
+            Arguments =
+                $"publish \"{csproj}\" -c Release --no-self-contained -r win-x64 -o \"{publishFolder}\" " +
+                "-p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -p:IncludeNativeLibrariesForSelfExtract=true",
             WorkingDirectory = folderPath,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -94,15 +110,26 @@ public class GithubAPIResponse
         using var process = new Process();
         process.StartInfo = psi;
 
-        // Log output in real-time
-        process.OutputDataReceived += (sender, e) => { if (e.Data != null) Console.WriteLine(e.Data); };
-        process.ErrorDataReceived += (sender, e) => { if (e.Data != null) Console.WriteLine("ERROR: " + e.Data); };
+        process.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data != null)
+                Log.Information(e.Data);
+        };
+
+        process.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data != null)
+                Log.Information("ERROR: " + e.Data);
+        };
+
+        Log.Information("Running dotnet publish...");
 
         process.Start();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        process.WaitForExit();
-    
-        Console.WriteLine("Dotnet publish completed.");
+
+        await process.WaitForExitAsync();
+
+        Log.Information("Dotnet publish completed.");
     }
 }
